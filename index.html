@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071426">
+  <title>SMART FLOOD ALERT FOR ALL</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="SMART FLOOD home">
+        <span class="brand-mark">SF</span>
+        <span><strong>SMART FLOOD</strong><small>ALERT FOR ALL</small></span>
+      </a>
+      <div class="top-meta">
+        <span class="live"><i></i> LIVE MONITOR</span>
+        <span id="clock">--:--:--</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero panel">
+        <div>
+          <p class="eyebrow">FLOOD MONITORING SYSTEM</p>
+          <h1>SMART FLOOD <span>ALERT FOR ALL</span></h1>
+          <p class="subtext">ระบบตรวจวัดและประเมินสถานการณ์ฝนและระดับน้ำ</p>
+        </div>
+        <div class="connection-box">
+          <div class="connection-state"><span id="connectionDot" class="dot"></span><span id="connectionText">DISCONNECTED</span></div>
+          <div class="connection-actions">
+            <button id="connectBtn" class="btn btn-primary">CONNECT BOARD</button>
+            <button id="disconnectBtn" class="btn btn-quiet" disabled>DISCONNECT</button>
+          </div>
+          <small id="connectionHint">USB / WebHID · เลือกอุปกรณ์จากหน้าต่างของเบราว์เซอร์</small>
+        </div>
+      </section>
+
+      <section id="modeBanner" class="mode-banner hidden" role="status">
+        <strong>DEMO MODE</strong> กำลังแสดงข้อมูลจำลองเพื่อทดสอบเท่านั้น — ไม่ใช่ข้อมูลจาก GoGo Board
+        <button id="stopDemoBtn" class="text-btn">หยุด DEMO</button>
+      </section>
+
+      <section class="section-heading">
+        <div><p class="eyebrow">CURRENT CONDITIONS</p><h2>ภาพรวมสถานการณ์</h2></div>
+        <span id="dataSource" class="source-pill">NO SENSOR DATA</span>
+      </section>
+
+      <section class="sensor-grid">
+        <article class="sensor-card panel">
+          <div class="card-top"><span class="sensor-icon rain-icon">☂</span><span class="sensor-tag">SENSOR 1</span></div>
+          <p class="sensor-name">RAIN SENSOR</p>
+          <div class="reading"><span id="rainValue">รอข้อมูล</span><small>สถานะฝน</small></div>
+          <div id="rainStatus" class="status-chip neutral">NO DATA</div>
+          <p id="rainDescription" class="muted">รอข้อมูลจากเซนเซอร์</p>
+        </article>
+        <article class="sensor-card panel">
+          <div class="card-top"><span class="sensor-icon water-icon">≈</span><span class="sensor-tag">SENSOR 2</span></div>
+          <p class="sensor-name">WATER SENSOR</p>
+          <div class="reading"><span id="waterValue">รอข้อมูล</span><small>สถานะน้ำ</small></div>
+          <div id="waterStatus" class="status-chip neutral">NO DATA</div>
+          <p id="waterDescription" class="muted">รอข้อมูลจากเซนเซอร์</p>
+        </article>
+        <article class="sensor-card panel">
+          <div class="card-top"><span class="sensor-icon temp-icon">°</span><span class="sensor-tag">ENVIRONMENT</span></div>
+          <p class="sensor-name">TEMPERATURE</p>
+          <div class="reading"><span id="tempValue">—</span><small>°C</small></div>
+          <div id="tempStatus" class="status-chip neutral">NO DATA</div>
+          <p id="tempDescription" class="muted">ยังไม่พบข้อมูลอุณหภูมิที่ยืนยันรูปแบบแล้ว</p>
+        </article>
+        <article class="sensor-card panel">
+          <div class="card-top"><span class="sensor-icon humidity-icon">◌</span><span class="sensor-tag">ENVIRONMENT</span></div>
+          <p class="sensor-name">HUMIDITY</p>
+          <div class="reading"><span id="humidityValue">—</span><small>%RH</small></div>
+          <div id="humidityStatus" class="status-chip neutral">NO DATA</div>
+          <p id="humidityDescription" class="muted">ยังไม่พบข้อมูลความชื้นที่ยืนยันรูปแบบแล้ว</p>
+        </article>
+      </section>
+
+      <section class="overview-grid">
+        <article class="panel situation-panel">
+          <div class="panel-heading"><div><p class="eyebrow">RISK ASSESSMENT</p><h2>สถานการณ์โดยรวม</h2></div><span class="small-label">RULE-BASED · <b id="alertLevel">WAITING</b></span></div>
+          <div class="situation-content">
+            <div id="overallOrb" class="overall-orb neutral-orb"><span id="overallCode">—</span></div>
+            <div><p id="overallTitle" class="overall-title">รอข้อมูลเซนเซอร์</p><p id="overallMessage" class="muted">ระบบจะแสดงผลเมื่อมีข้อมูลที่ผ่านการแปลค่าจากบอร์ด</p></div>
+          </div>
+          <div class="led-row">
+            <div class="led-item"><span id="blueLed" class="led blue"></span><span>BLUE LED <small>เว็บไซต์จำลอง</small></span></div>
+            <div class="led-item"><span id="redLed" class="led red"></span><span>RED LED <small>เว็บไซต์จำลอง</small></span></div>
+            <span class="led-note">ไม่ใช่ไฟ LED บนบอร์ด</span>
+          </div>
+        </article>
+
+        <article class="panel controls-panel">
+          <div class="panel-heading"><div><p class="eyebrow">ALERT CONTROL</p><h2>การแจ้งเตือน</h2></div></div>
+          <div class="control-row"><div><strong>เสียงพูดภาษาไทย</strong><small id="speechState">ปิดเสียงแจ้งเตือน</small></div><button id="speechToggle" class="switch" aria-pressed="false"><span></span></button></div>
+          <button id="testSpeechBtn" class="btn btn-outline full">ทดสอบเสียงพูด</button>
+          <div class="control-divider"></div>
+          <div class="control-row"><div><strong>โหมดทดลอง</strong><small>ข้อมูลจำลอง แยกจาก USB</small></div><button id="demoBtn" class="btn btn-demo">DEMO MODE</button></div>
+          <p class="footnote">เสียงจะพูดเมื่อสถานะเปลี่ยน ไม่พูดซ้ำทุกครั้งที่รับข้อมูล</p>
+        </article>
+      </section>
+
+      <section class="panel raw-panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">USB DEVICE INSPECTOR</p><h2>ข้อมูลดิบจากบอร์ด</h2></div>
+          <span id="reportCount" class="small-label">0 REPORTS</span>
+        </div>
+        <p class="muted raw-intro">ส่วนตรวจสอบทางเทคนิค: แสดงข้อมูล HID ดิบเพื่อใช้ตรวจสอบการเชื่อมต่อ ส่วนการ์ดด้านบนจะแสดงผลที่ผ่านการแปลค่าแล้ว</p>
+        <div class="device-details">
+          <span>อุปกรณ์: <b id="deviceName">ยังไม่เชื่อมต่อ</b></span>
+          <span>Vendor ID: <b id="vendorId">—</b></span>
+          <span>Product ID: <b id="productId">—</b></span>
+        </div>
+        <div id="rawOutput" class="raw-output" aria-live="polite">รอรับ HID input report…</div>
+      </section>
+
+      <section class="panel history-panel">
+        <div class="panel-heading"><div><p class="eyebrow">EVENT LOG</p><h2>ประวัติเหตุการณ์</h2></div><button id="clearHistoryBtn" class="btn btn-quiet">ล้างประวัติ</button></div>
+        <div class="table-wrap">
+          <table><thead><tr><th>เวลา</th><th>ฝน</th><th>ระดับน้ำ</th><th>สถานะ</th><th>บอร์ด</th></tr></thead>
+          <tbody id="historyBody"><tr><td colspan="5" class="empty-cell">ยังไม่มีเหตุการณ์</td></tr></tbody></table>
+        </div>
+      </section>
+      <footer>SMART FLOOD ALERT FOR ALL <span>·</span> Local monitoring dashboard</footer>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
