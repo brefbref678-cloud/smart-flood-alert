@@ -308,10 +308,40 @@ function processReport(data) {
     setStatus("ERROR", `ข้อมูลเซนเซอร์ไม่ผ่านการตรวจสอบ: ${error.message}`, "⚠️");
     return;
   }
-
   if ($("dataSource")) $("dataSource").textContent = "GOGO BOARD 7 · LIVE DATA";
   if ($("connectionText")) $("connectionText").textContent = "CONNECTED · LIVE";
   updateDashboard();
+  if (window.FloodFirebase && !demoMode && validReportSeen) {
+  window.dispatchEvent(new CustomEvent("smartflood:sensor-update", 
+  if ($("dataSource")) $("dataSource").textContent = "GOGO BOARD 7 · LIVE DATA";
+  if ($("connectionText")) $("connectionText").textContent = "CONNECTED · LIVE";
+  updateDashboard();
+
+  if (window.FloodFirebase && !demoMode && validReportSeen) {
+    window.dispatchEvent(new CustomEvent("smartflood:sensor-update", {
+      detail: {
+        rain: rainRaw,
+        water: waterRaw,
+        temperature: temperatureC,
+        humidity: humidityRH,
+        rainLevel: rainLevel,
+        waterLevel: waterLevel,
+        timestamp: Date.now()
+      }
+    }));
+  }
+}
+      rain: rain,
+      water: water,
+      temperature: temp,
+      humidity: humidity,
+      rainLevel: rainlevel,
+      waterLevel: waterlevel,
+      alertLevel: alertlevel,
+      timestamp: Date.now()
+    }
+  }));
+}
 }
 
 function isGoGoDevice(candidate) {
