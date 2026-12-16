@@ -1,7 +1,4 @@
-/* SMART FLOOD — GoGo Board 7
- * HID register map verified against GoGo Board 7.x protocol documentation.
- * Inbound type-0 report: 63 bytes, no report-ID offset.
- */
+/* SMART FLOOD — GoGo Board 7 + Firebase Live Dashboard */
 "use strict";
 
 const $ = (id) => document.getElementById(id);
@@ -19,6 +16,8 @@ const REG = Object.freeze({
   TEMPERATURE: 60,
   HUMIDITY: 61
 });
+
+const isMac = !!navigator.hid;
 
 let device = null;
 let voiceEnabled = false;
@@ -80,7 +79,7 @@ function addLog(message) {
     rainLevel === null ? "—" : RAIN[rainLevel].label,
     waterLevel === null ? "—" : WATER[waterLevel].label,
     message,
-    demoMode ? "DEMO" : "GoGo Board 7"
+    demoMode ? "DEMO" : (isMac ? "GoGo Board 7" : "Firebase")
   ];
 
   values.forEach((value) => {
@@ -278,14 +277,14 @@ function updateEnvironmentCards() {
 
   if ($("tempDescription")) {
     $("tempDescription").textContent = temperatureC === null
-      ? "รอข้อมูลจากรีจิสเตอร์อุณหภูมิของบอร์ด"
-      : "อ่านจาก GoGo Board 7 · Register 60";
+      ? "รอข้อมูลจากเซนเซอร์"
+      : "ข้อมูลอุณหภูมิจาก GoGo Board 7";
   }
 
   if ($("humidityDescription")) {
     $("humidityDescription").textContent = humidityRH === null
-      ? "รอข้อมูลจากรีจิสเตอร์ความชื้นของบอร์ด"
-      : "อ่านจาก GoGo Board 7 · Register 61";
+      ? "รอข้อมูลจากเซนเซอร์"
+      : "ข้อมูลความชื้นจาก GoGo Board 7";
   }
 }
 
@@ -430,47 +429,26 @@ function updateRawInspector(data, bytes) {
 
 function processReport(data) {
   if (!data || data.byteLength !== REPORT_LENGTH) {
-    console.warn(
-      "HID report length ไม่ตรงกับโปรโตคอล GoGo 7",
-      data?.byteLength
-    );
+    console.warn("HID report length ไม่ตรงกับโปรโตคอล GoGo 7", data?.byteLength);
     return;
   }
 
-  const bytes = new Uint8Array(
-    data.buffer,
-    data.byteOffset,
-    data.byteLength
-  );
-
+  const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
   updateRawInspector(data, bytes);
 
   if (bytes[REG.BOARD_TYPE] !== BOARD_TYPE_GOGO7) return;
   if (bytes[0] !== REPORT_TYPE_DEVICE) return;
 
   try {
-    const view = new DataView(
-      data.buffer,
-      data.byteOffset,
-      data.byteLength
-    );
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
 
     const nextRain = readU16BE(view, REG.SENSOR1);
     const nextWater = readU16BE(view, REG.SENSOR2);
     const nextTemp = view.getUint8(REG.TEMPERATURE);
     const nextHumidity = view.getUint8(REG.HUMIDITY);
 
-    if (nextTemp > 125) {
-      throw new RangeError(
-        `Temperature register out of expected range: ${nextTemp}`
-      );
-    }
-
-    if (nextHumidity > 100) {
-      throw new RangeError(
-        `Humidity register out of expected range: ${nextHumidity}`
-      );
-    }
+    if (nextTemp > 125) throw new RangeError("Temperature register out of expected range");
+    if (nextHumidity > 100) throw new RangeError("Humidity register out of expected range");
 
     rainRaw = nextRain;
     waterRaw = nextWater;
@@ -483,46 +461,28 @@ function processReport(data) {
 
   } catch (error) {
     console.error("ถอดรหัส GoGo Board report ไม่สำเร็จ", error);
-
-    if ($("dataSource")) {
-      $("dataSource").textContent = "INVALID SENSOR REPORT";
-    }
-
-    setStatus(
-      "ERROR",
-      `ข้อมูลเซนเซอร์ไม่ผ่านการตรวจสอบ: ${error.message}`,
-      "⚠️"
-    );
-
+    if ($("dataSource")) $("dataSource").textContent = "INVALID SENSOR REPORT";
+    setStatus("ERROR", `ข้อมูลเซนเซอร์ไม่ผ่านการตรวจสอบ: ${error.message}`, "⚠️");
     return;
   }
 
-  if ($("dataSource")) {
-    $("dataSource").textContent = "GOGO BOARD 7 · LIVE DATA";
-  }
-
-  if ($("connectionText")) {
-    $("connectionText").textContent = "CONNECTED · LIVE";
-  }
+  if ($("dataSource")) $("dataSource").textContent = "GOGO BOARD 7 · LIVE DATA";
+  if ($("connectionText")) $("connectionText").textContent = "CONNECTED · LIVE";
 
   updateDashboard();
 
-  // Send only validated live sensor reports to Firebase.
-  // DEMO data is never uploaded.
   if (window.FloodFirebase && !demoMode && validReportSeen) {
-    window.dispatchEvent(
-      new CustomEvent("smartflood:sensor-update", {
-        detail: {
-          rain: rainRaw,
-          water: waterRaw,
-          temperature: temperatureC,
-          humidity: humidityRH,
-          rainLevel: rainLevel,
-          waterLevel: waterLevel,
-          timestamp: Date.now()
-        }
-      })
-    );
+    window.dispatchEvent(new CustomEvent("smartflood:sensor-update", {
+      detail: {
+        rain: rainRaw,
+        water: waterRaw,
+        temperature: temperatureC,
+        humidity: humidityRH,
+        rainLevel: rainLevel,
+        waterLevel: waterLevel,
+        timestamp: Date.now()
+      }
+    }));
   }
 }
 
@@ -542,26 +502,17 @@ function isRawHidInterface(candidate) {
 
 async function connectBoard() {
   if (!window.isSecureContext) {
-    setStatus(
-      "ERROR",
-      "WebHID ต้องเปิดผ่าน HTTPS หรือ localhost",
-      "⚠️"
-    );
+    setStatus("ERROR", "WebHID ต้องเปิดผ่าน HTTPS หรือ localhost", "⚠️");
     return;
   }
 
   if (!navigator.hid) {
-    setStatus(
-      "ERROR",
-      "WebHID ต้องใช้ Chrome หรือ Edge บน macOS",
-      "⚠️"
-    );
+    setStatus("ERROR", "WebHID ต้องใช้ Chrome หรือ Edge บน macOS", "⚠️");
     return;
   }
 
   try {
     const available = await navigator.hid.getDevices();
-
     let board = available.find(isRawHidInterface);
 
     if (!board) {
@@ -576,39 +527,28 @@ async function connectBoard() {
     }
 
     if (!board) {
-      throw new Error(
-        "ไม่พบ Raw HID interface ของ GoGo Board 7 (Usage Page 0xFF00)"
-      );
+      throw new Error("ไม่พบ Raw HID interface ของ GoGo Board 7");
     }
 
     device = board;
 
-    if (!device.opened) {
-      await device.open();
-    }
+    if (!device.opened) await device.open();
 
     device.oninputreport = (event) => processReport(event.data);
 
     setConnection(true);
 
     if ($("connectionHint")) {
-      $("connectionHint").textContent =
-        "เชื่อมต่อแล้ว · กำลังรอ Type-0 sensor report";
+      $("connectionHint").textContent = "เชื่อมต่อแล้ว · กำลังรอ Type-0 sensor report";
     }
 
     showToast("เปิดการเชื่อมต่อ GoGo Board 7 แล้ว");
 
   } catch (error) {
     console.error(error);
-
     device = null;
     setConnection(false);
-
-    setStatus(
-      "ERROR",
-      error.message || "เชื่อมต่อบอร์ดไม่สำเร็จ",
-      "⚠️"
-    );
+    setStatus("ERROR", error.message || "เชื่อมต่อบอร์ดไม่สำเร็จ", "⚠️");
   }
 }
 
@@ -616,14 +556,9 @@ async function disconnectBoard() {
   try {
     if (device) {
       device.oninputreport = null;
-
-      if (device.opened) {
-        await device.close();
-      }
-
+      if (device.opened) await device.close();
       device = null;
     }
-
   } catch (error) {
     console.error("ปิดการเชื่อมต่อไม่สำเร็จ", error);
   }
@@ -647,13 +582,8 @@ function resetSensorState() {
   lastLoggedKey = null;
   reportCount = 0;
 
-  if ($("reportCount")) {
-    $("reportCount").textContent = "0 REPORTS";
-  }
-
-  if ($("rawOutput")) {
-    $("rawOutput").textContent = "รอรับ HID input report…";
-  }
+  if ($("reportCount")) $("reportCount").textContent = "0 REPORTS";
+  if ($("rawOutput")) $("rawOutput").textContent = "รอรับ HID input report…";
 
   updateDashboard();
 }
@@ -670,11 +600,7 @@ function stopDemo() {
     setStatus("CONNECTED", "กลับมาแสดงข้อมูลจาก GoGo Board", "🔌");
   } else {
     setConnection(false);
-    setStatus(
-      "WAITING",
-      "หยุดโหมดทดลองแล้ว กรุณาเชื่อมต่อ GoGo Board",
-      "⏳"
-    );
+    setStatus("WAITING", "หยุดโหมดทดลองแล้ว กรุณาเชื่อมต่อ GoGo Board", "⏳");
   }
 }
 
@@ -699,12 +625,7 @@ function startDemo() {
   waterConfirm = 3;
 
   updateDashboard();
-
-  setStatus(
-    "DEMO MODE",
-    "กำลังแสดงข้อมูลจำลอง ไม่ใช่ข้อมูลจากบอร์ดจริง",
-    "🧪"
-  );
+  setStatus("DEMO MODE", "กำลังแสดงข้อมูลจำลอง ไม่ใช่ข้อมูลจากบอร์ดจริง", "🧪");
 }
 
 if ($("connectBtn")) {
@@ -729,7 +650,6 @@ if ($("clearHistoryBtn")) {
       $("historyBody").innerHTML =
         '<tr><td colspan="5" class="empty-cell">ยังไม่มีเหตุการณ์</td></tr>';
     }
-
     lastLoggedKey = null;
   });
 }
@@ -740,20 +660,61 @@ if (navigator.hid) {
       device = null;
       resetSensorState();
       setConnection(false);
-
-      setStatus(
-        "WAITING",
-        "GoGo Board ถูกถอดออกจากระบบ",
-        "⚠️"
-      );
+      setStatus("WAITING", "GoGo Board ถูกถอดออกจากระบบ", "⚠️");
     }
   });
 }
 
-setConnection(false);
-setStatus(
-  "WAITING",
-  "กรุณาเชื่อมต่อ GoGo Board เพื่อเริ่มตรวจวัด",
-  "⏳"
-);
+// Receive live data from Firebase on iPhone.
+window.addEventListener("smartflood:remote-data", (event) => {
+  const data = event.detail;
+
+  if (
+    !data ||
+    !Number.isFinite(data.rain) ||
+    !Number.isFinite(data.water) ||
+    !Number.isInteger(data.rainLevel) ||
+    !Number.isInteger(data.waterLevel) ||
+    data.rainLevel < 0 || data.rainLevel > 3 ||
+    data.waterLevel < 0 || data.waterLevel > 3
+  ) {
+    console.warn("SMART FLOOD: Invalid remote sensor data");
+    return;
+  }
+
+  demoMode = false;
+
+  rainRaw = data.rain;
+  waterRaw = data.water;
+  temperatureC = Number.isFinite(data.temperature) ? data.temperature : null;
+  humidityRH = Number.isFinite(data.humidity) ? data.humidity : null;
+  rainLevel = data.rainLevel;
+  waterLevel = data.waterLevel;
+  waterCandidate = data.waterLevel;
+  waterConfirm = 3;
+  validReportSeen = true;
+
+  if ($("dataSource")) $("dataSource").textContent = "FIREBASE · LIVE DATA";
+  if ($("connectionDot")) $("connectionDot").classList.add("connected");
+  if ($("connectionText")) $("connectionText").textContent = "CONNECTED · FIREBASE LIVE";
+  if ($("connectionHint")) $("connectionHint").textContent = "รับข้อมูลสดจาก Firebase";
+
+  updateDashboard();
+});
+
+// Initialize device-specific dashboard state.
+if (isMac) {
+  setConnection(false);
+  setStatus("WAITING", "กรุณาเชื่อมต่อ GoGo Board เพื่อเริ่มตรวจวัด", "⏳");
+} else {
+  setConnection(false);
+
+  if ($("connectBtn")) $("connectBtn").disabled = true;
+
+  if ($("dataSource")) $("dataSource").textContent = "FIREBASE · WAITING FOR DATA";
+  if ($("connectionText")) $("connectionText").textContent = "WAITING · FIREBASE";
+
+  setStatus("WAITING", "กำลังรอข้อมูลจาก Firebase...", "⏳");
+}
+
 updateDashboard();
