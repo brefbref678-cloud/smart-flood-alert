@@ -1,4 +1,4 @@
-import { getMessaging, getToken, isSupported, onMessage } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-messaging.js';
+js';
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-functions.js';
 import { onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 
