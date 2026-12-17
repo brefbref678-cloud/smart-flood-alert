@@ -1,4 +1,4 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import  initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 
 import {
   getAuth,
@@ -30,7 +30,9 @@ const database = getDatabase(app);
 
 const isMac = !!navigator.hid;
 
+// เปิดให้ push.js ใช้ Firebase App ตัวเดียวกัน
 window.FloodFirebase = {
+  app,
   auth,
   database
 };
@@ -40,6 +42,7 @@ let unsubscribeData = null;
 
 function startLogin() {
   const accountName = isMac ? "Mac" : "iPhone";
+
   const email = window.prompt(
     `กรอกอีเมลบัญชี ${accountName} สำหรับ Firebase`
   );
