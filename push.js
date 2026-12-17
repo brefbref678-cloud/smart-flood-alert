@@ -1,4 +1,3 @@
-
 import {
   getMessaging,
   getToken,
@@ -15,8 +14,8 @@ import {
   onAuthStateChanged
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 
-// Public VAPID Key จาก Firebase Console
-const VAPID_PUBLIC_KEY = 'PASTE_PUBLIC_VAPID_KEY_HERE';
+// Public VAPID Key
+const VAPID_PUBLIC_KEY = 'BE8sTzd1FUqsCcL-gyctbUFRcRg6q6MnvFknPh5NZyoJUFHkTSHC6JWW-7_y_sl3E2pOS4XksxW6zFQbpaFhzjU';
 
 const base = new URL('./', import.meta.url);
 
@@ -45,10 +44,12 @@ if (target) {
   document.body.append(panel);
 }
 
-// สถานะระบบ
+// ตัวแปรระบบ
 let auth = null;
+let app = null;
 let currentUser = null;
 let messaging = null;
+let messageUnsubscribe = null;
 let busy = false;
 
 // รอ Firebase Bridge
@@ -57,48 +58,70 @@ try {
     await new Promise(resolve => setTimeout(resolve, 100));
   }
 
-  if (!window.FloodFirebase?.auth) {
-    throw new Error('ไม่พบ Firebase Authentication Bridge');
+  if (!window.FloodFirebase?.auth || !window.FloodFirebase?.app) {
+    throw new Error('ไม่พบ Firebase App หรือ Authentication Bridge');
   }
 
   auth = window.FloodFirebase.auth;
+  app = window.FloodFirebase.app;
 
   onAuthStateChanged(auth, user => {
     currentUser = user;
+
     button.disabled = !user || busy;
 
-    status.textContent = user
-      ? 'เข้าสู่ระบบแล้ว พร้อมเปิดแจ้งเตือน'
-      : 'กรุณาเข้าสู่ระบบก่อน';
+    if (!busy) {
+      status.textContent = user
+        ? 'เข้าสู่ระบบแล้ว พร้อมเปิดแจ้งเตือน'
+        : 'กรุณาเข้าสู่ระบบก่อน';
+    }
   });
 
 } catch (error) {
+  console.error('Firebase Bridge Error:', error);
   status.textContent = 'Firebase Error: ' + error.message;
 }
 
-// ลงทะเบียนเมื่อกดปุ่ม
+// ตั้งค่ารับข้อความขณะเปิดหน้าเว็บเพียงครั้งเดียว
+function setupForegroundMessages() {
+  if (messaging && !messageUnsubscribe) {
+    messageUnsubscribe = onMessage(messaging, payload => {
+      const body =
+        payload.notification?.body ||
+        payload.data?.body ||
+        'ได้รับแจ้งเตือนใหม่';
+
+      status.textContent = body;
+
+      console.log('SMART FLOOD: Foreground message received', payload);
+    });
+  }
+}
+
+// ลงทะเบียนรับแจ้งเตือน
 button.addEventListener('click', async () => {
   if (busy) return;
 
   try {
-    if (!currentUser) {
+    if (!auth || !app || !currentUser) {
       throw new Error('กรุณาเข้าสู่ระบบก่อน');
     }
 
-    if (VAPID_PUBLIC_KEY.startsWith('PASTE_')) {
-      throw new Error('กรุณาใส่ Public VAPID Key จริง');
+    if (!('Notification' in window)) {
+      throw new Error('เบราว์เซอร์ไม่รองรับ Notifications');
     }
 
-    if (!('Notification' in window) ||
-        !('serviceWorker' in navigator)) {
-      throw new Error('เบราว์เซอร์ไม่รองรับ Web Push');
+    if (!('serviceWorker' in navigator)) {
+      throw new Error('เบราว์เซอร์ไม่รองรับ Service Worker');
     }
 
     busy = true;
     button.disabled = true;
 
     if (Notification.permission === 'denied') {
-      throw new Error('คุณปิดสิทธิ์แจ้งเตือนไว้ กรุณาเปิดในการตั้งค่าเบราว์เซอร์');
+      throw new Error(
+        'คุณปิดสิทธิ์แจ้งเตือนไว้ กรุณาเปิด Notifications ในการตั้งค่า'
+      );
     }
 
     if (Notification.permission !== 'granted') {
@@ -115,11 +138,14 @@ button.addEventListener('click', async () => {
       throw new Error('อุปกรณ์นี้ไม่รองรับ Firebase Messaging');
     }
 
-    messaging = getMessaging(auth.app);
+    messaging = getMessaging(app);
+
+    // ตั้ง Listener เพียงครั้งเดียว
+    setupForegroundMessages();
 
     status.textContent = 'กำลังเตรียม Service Worker...';
 
-    const reg = await navigator.serviceWorker.register(
+    const registration = await navigator.serviceWorker.register(
       new URL('firebase-messaging-sw.js', base),
       { scope: base.pathname }
     );
@@ -130,39 +156,36 @@ button.addEventListener('click', async () => {
 
     const token = await getToken(messaging, {
       vapidKey: VAPID_PUBLIC_KEY,
-      serviceWorkerRegistration: reg
+      serviceWorkerRegistration: registration
     });
 
     if (!token) {
       throw new Error('ไม่สามารถสร้าง FCM Token ได้');
     }
 
-    if (!auth.currentUser ||
-        auth.currentUser.uid !== currentUser.uid) {
+    if (
+      !auth.currentUser ||
+      auth.currentUser.uid !== currentUser.uid
+    ) {
       throw new Error('สถานะ Login เปลี่ยน กรุณาลองใหม่');
     }
 
     status.textContent = 'กำลังลงทะเบียนอุปกรณ์...';
 
     const registerPush = httpsCallable(
-      getFunctions(auth.app, 'asia-southeast1'),
+      getFunctions(app, 'asia-southeast1'),
       'registerPush'
     );
 
     await registerPush({ token });
 
-    // รับข้อความขณะเปิดหน้าเว็บ
-    onMessage(messaging, payload => {
-      status.textContent =
-        payload.notification?.body ||
-        payload.data?.body ||
-        'ได้รับแจ้งเตือน';
-    });
+    status.textContent =
+      'ลงทะเบียนรับแจ้งเตือนสำเร็จแล้ว';
 
-    status.textContent = 'ลงทะเบียนรับแจ้งเตือนสำเร็จแล้ว';
+    console.log('SMART FLOOD: Push registration successful');
 
   } catch (error) {
-    console.error('Push error:', error);
+    console.error('SMART FLOOD Push Error:', error);
 
     status.textContent =
       'เปิดไม่สำเร็จ: ' +
@@ -173,3 +196,5 @@ button.addEventListener('click', async () => {
     button.disabled = !currentUser;
   }
 });
+
+console.log('SMART FLOOD: Push module ready');
