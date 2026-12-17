@@ -6,16 +6,14 @@ import {
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-messaging.js';
 
 import {
-  getFunctions,
-  httpsCallable
-} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-functions.js';
-
-import {
   onAuthStateChanged
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 
 // Public VAPID Key
 const VAPID_PUBLIC_KEY = 'BE8sTzd1FUqsCcL-gyctbUFRcRg6q6MnvFknPh5NZyoJUFHkTSHC6JWW-7_y_sl3E2pOS4XksxW6zFQbpaFhzjU';
+
+// Cloudflare Worker
+const API_BASE = 'https://smart-flood-api.brefbref567.workers.dev';
 
 const base = new URL('./', import.meta.url);
 
@@ -67,7 +65,6 @@ try {
 
   onAuthStateChanged(auth, user => {
     currentUser = user;
-
     button.disabled = !user || busy;
 
     if (!busy) {
@@ -82,7 +79,7 @@ try {
   status.textContent = 'Firebase Error: ' + error.message;
 }
 
-// ตั้งค่ารับข้อความขณะเปิดหน้าเว็บเพียงครั้งเดียว
+// รับข้อความขณะเปิดหน้าเว็บ
 function setupForegroundMessages() {
   if (messaging && !messageUnsubscribe) {
     messageUnsubscribe = onMessage(messaging, payload => {
@@ -107,6 +104,9 @@ button.addEventListener('click', async () => {
       throw new Error('กรุณาเข้าสู่ระบบก่อน');
     }
 
+    busy = true;
+    button.disabled = true;
+
     if (!('Notification' in window)) {
       throw new Error('เบราว์เซอร์ไม่รองรับ Notifications');
     }
@@ -115,13 +115,8 @@ button.addEventListener('click', async () => {
       throw new Error('เบราว์เซอร์ไม่รองรับ Service Worker');
     }
 
-    busy = true;
-    button.disabled = true;
-
     if (Notification.permission === 'denied') {
-      throw new Error(
-        'คุณปิดสิทธิ์แจ้งเตือนไว้ กรุณาเปิด Notifications ในการตั้งค่า'
-      );
+      throw new Error('คุณปิดสิทธิ์แจ้งเตือนไว้ กรุณาเปิด Notifications ในการตั้งค่า');
     }
 
     if (Notification.permission !== 'granted') {
@@ -139,8 +134,6 @@ button.addEventListener('click', async () => {
     }
 
     messaging = getMessaging(app);
-
-    // ตั้ง Listener เพียงครั้งเดียว
     setupForegroundMessages();
 
     status.textContent = 'กำลังเตรียม Service Worker...';
@@ -170,19 +163,32 @@ button.addEventListener('click', async () => {
       throw new Error('สถานะ Login เปลี่ยน กรุณาลองใหม่');
     }
 
-    status.textContent = 'กำลังลงทะเบียนอุปกรณ์...';
+    status.textContent = 'กำลังยืนยันตัวตน...';
 
-    const registerPush = httpsCallable(
-      getFunctions(app, 'asia-southeast1'),
-      'registerPush'
-    );
+    const idToken = await auth.currentUser.getIdToken();
 
-    await registerPush({ token });
+    status.textContent = 'กำลังลงทะเบียนอุปกรณ์กับเซิร์ฟเวอร์...';
 
-    status.textContent =
-      'ลงทะเบียนรับแจ้งเตือนสำเร็จแล้ว';
+    const response = await fetch(`${API_BASE}/register-token`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${idToken}`
+      },
+      body: JSON.stringify({ token })
+    });
 
-    console.log('SMART FLOOD: Push registration successful');
+    const result = await response.json();
+
+    if (!response.ok || result.ok !== true) {
+      throw new Error(
+        result.error || result.message || `Server Error ${response.status}`
+      );
+    }
+
+    status.textContent = 'ลงทะเบียนอุปกรณ์รับแจ้งเตือนสำเร็จแล้ว';
+
+    console.log('SMART FLOOD: Push token registered successfully');
 
   } catch (error) {
     console.error('SMART FLOOD Push Error:', error);
